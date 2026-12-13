@@ -1,0 +1,425 @@
+import os
+import json
+import logging
+import requests as req_lib
+import pandas as pd
+import numpy as np
+from curl_cffi import requests as curl_requests
+import yfinance as yf
+
+# Carica .env se esiste (per uso locale senza configurare variabili d'ambiente di sistema)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+# Configurazione Logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+
+def fetch_data(tickers):
+    """
+    Scarica i dati storici a 1 anno per tutti i ticker in un'unica chiamata bulk via yfinance.
+    Usa curl_cffi con HTTPS verificato.
+    Gestisce in modo sicuro MultiIndex, ticker delistati ed errori di rete.
+    """
+    if not tickers:
+        return {}
+
+    logging.info(f"Scaricamento dati bulk per {len(tickers)} ticker via yfinance con curl_cffi...")
+
+    # Crea una sessione con verifica SSL attiva
+    session = curl_requests.Session()
+
+    try:
+        # Usa Ticker per ogni singolo simbolo con la sessione certificata
+        ticker_data = {}
+        for t in tickers:
+            try:
+                logging.info(f"Scarico dati per {t}...")
+                ticker = yf.Ticker(t, session=session._request)
+                hist = ticker.history(period="1y", interval="1d", auto_adjust=True)
+
+                if hist is None or hist.empty:
+                    logging.warning(f"Nessun dato per '{t}' (vuoto o delistato)")
+                    continue
+
+                hist = hist.dropna(subset=['Close'])
+                if len(hist) >= 30:
+                    ticker_data[t] = hist
+                else:
+                    logging.warning(f"Ticker '{t}' ignorato: dati insufficienti ({len(hist)} barre).")
+            except Exception as e:
+                logging.warning(f"Errore scaricamento ticker '{t}': {e}")
+                continue
+
+        return ticker_data
+
+    except Exception as e:
+        logging.error(f"Errore nello scaricamento dati yfinance: {e}")
+        return {}
+
+
+def calculate_indicators(df):
+    """
+    Calcola tutti gli indicatori tecnici richiesti usando unicamente pandas e numpy.
+    - EMA 50 ed EMA 200
+    - RSI (14)
+    - Bande di Bollinger (20, 2)
+    - MACD (12, 26, 9)
+    - ADX (14)
+    - ATR (14)
+    """
+    if len(df) < 30:
+        return None
+
+    df = df.copy()
+
+    # EMA 50 ed EMA 200
+    df['EMA50'] = df['Close'].ewm(span=50, adjust=False).mean()
+    df['EMA200'] = df['Close'].ewm(span=200, adjust=False).mean()
+
+    # RSI (14) - Smoothing di Wilder
+    delta = df['Close'].diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+    avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+    rs = avg_gain / (avg_loss + 1e-10)
+    df['RSI'] = 100 - (100 / (1 + rs))
+
+    # Bande di Bollinger (20, 2)
+    df['BB_Mid'] = df['Close'].rolling(window=20).mean()
+    df['BB_Std'] = df['Close'].rolling(window=20).std()
+    df['BB_Upper'] = df['BB_Mid'] + (2 * df['BB_Std'])
+    df['BB_Lower'] = df['BB_Mid'] - (2 * df['BB_Std'])
+
+    # MACD (12, 26, 9)
+    ema12 = df['Close'].ewm(span=12, adjust=False).mean()
+    ema26 = df['Close'].ewm(span=26, adjust=False).mean()
+    df['MACD'] = ema12 - ema26
+    df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
+
+    # ATR (14)
+    high_low = df['High'] - df['Low']
+    high_cp = (df['High'] - df['Close'].shift(1)).abs()
+    low_cp = (df['Low'] - df['Close'].shift(1)).abs()
+    tr = pd.concat([high_low, high_cp, low_cp], axis=1).max(axis=1)
+    df['ATR'] = tr.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+
+    # ADX (14)
+    up_move = df['High'] - df['High'].shift(1)
+    down_move = df['Low'].shift(1) - df['Low']
+
+    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+
+    plus_dm_s = pd.Series(plus_dm, index=df.index).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+    minus_dm_s = pd.Series(minus_dm, index=df.index).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+
+    plus_di = 100 * (plus_dm_s / (df['ATR'] + 1e-10))
+    minus_di = 100 * (minus_dm_s / (df['ATR'] + 1e-10))
+
+    dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di + 1e-10)
+    df['ADX'] = dx.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+
+    return df
+
+
+def check_level1(df, signal_type):
+    """
+    Filtro Matematico (Livello 1):
+    - SELL (portafoglio): RSI > 70 OR Prezzo >= BB Sup OR MACD Bearish Crossover OR Divergenza Ribassista RSI
+    - BUY (watchlist): Trend rialzista (Prezzo > EMA50 > EMA200 AND ADX > 20) AND Timing (RSI < 30 OR Prezzo <= BB Inf OR MACD Bullish Crossover)
+    """
+    if df is None or len(df) < 30:
+        return None
+
+    last = df.iloc[-1]
+    prev = df.iloc[-2]
+
+    curr_price = float(last['Close'])
+    curr_rsi = float(last['RSI'])
+    curr_ema50 = float(last['EMA50'])
+    curr_ema200 = float(last['EMA200'])
+    curr_adx = float(last['ADX'])
+    curr_bb_upper = float(last['BB_Upper'])
+    curr_bb_lower = float(last['BB_Lower'])
+    curr_atr = float(last['ATR'])
+
+    # MACD Crossovers
+    macd_bullish = (prev['MACD'] <= prev['MACD_Signal']) and (last['MACD'] > last['MACD_Signal'])
+    macd_bearish = (prev['MACD'] >= prev['MACD_Signal']) and (last['MACD'] < last['MACD_Signal'])
+
+    # Supporto e Resistenza statici (ultimi 30 giorni di trading)
+    last_30 = df.iloc[-30:]
+    support_30 = float(last_30['Low'].min())
+    resistance_30 = float(last_30['High'].max())
+
+    # Stop Loss dinamico (Prezzo - 2 * ATR)
+    stop_loss = curr_price - (2 * curr_atr)
+
+    # Divergenza Ribassista RSI (ultimi 14 giorni):
+    # Prezzo vicino al massimo a 14gg (entro 2%) ma RSI in calo rispetto al suo massimo a 14gg con RSI > 60
+    last_14 = df.iloc[-14:]
+    max_price_14 = float(last_14['High'].max())
+    max_rsi_14 = float(last_14['RSI'].max())
+    max_rsi_idx = last_14['RSI'].idxmax()
+
+    price_near_max = curr_price >= (0.98 * max_price_14)
+    rsi_declining = (curr_rsi < max_rsi_14 - 1.5) and (max_rsi_idx != last.name)
+    rsi_bearish_div = price_near_max and rsi_declining and (curr_rsi > 60.0)
+
+    reasons = []
+
+    if signal_type == 'SELL':
+        if curr_rsi > 70:
+            reasons.append(f"RSI Ipercomprato ({curr_rsi:.1f} > 70)")
+        if curr_price >= curr_bb_upper:
+            reasons.append(f"Prezzo sopra Banda Sup. Bollinger ({curr_price:.2f} >= {curr_bb_upper:.2f})")
+        if macd_bearish:
+            reasons.append("Crossover MACD Bearish")
+        if rsi_bearish_div:
+            reasons.append(f"Divergenza Ribassista RSI (RSI {curr_rsi:.1f} vs Max {max_rsi_14:.1f})")
+
+        if reasons:
+            return {
+                'signal': 'SELL',
+                'price': curr_price,
+                'rsi': curr_rsi,
+                'ema50': curr_ema50,
+                'ema200': curr_ema200,
+                'adx': curr_adx,
+                'bb_upper': curr_bb_upper,
+                'bb_lower': curr_bb_lower,
+                'atr': curr_atr,
+                'stop_loss': stop_loss,
+                'support_30': support_30,
+                'resistance_30': resistance_30,
+                'reasons': reasons
+            }
+
+    elif signal_type == 'BUY':
+        uptrend = (curr_price > curr_ema50 > curr_ema200) and (curr_adx > 20)
+
+        timing_rsi = curr_rsi < 30
+        timing_bb = curr_price <= curr_bb_lower
+
+        if timing_rsi:
+            reasons.append(f"RSI Ipervenduto ({curr_rsi:.1f} < 30)")
+        if timing_bb:
+            reasons.append(f"Prezzo sotto Banda Inf. Bollinger ({curr_price:.2f} <= {curr_bb_lower:.2f})")
+        if macd_bullish:
+            reasons.append("Crossover MACD Bullish")
+
+        if uptrend and (timing_rsi or timing_bb or macd_bullish):
+            return {
+                'signal': 'BUY',
+                'price': curr_price,
+                'rsi': curr_rsi,
+                'ema50': curr_ema50,
+                'ema200': curr_ema200,
+                'adx': curr_adx,
+                'bb_upper': curr_bb_upper,
+                'bb_lower': curr_bb_lower,
+                'atr': curr_atr,
+                'stop_loss': stop_loss,
+                'support_30': support_30,
+                'resistance_30': resistance_30,
+                'reasons': reasons
+            }
+
+    return None
+
+
+def check_level2_groq(ticker, l1_data, api_key):
+    """
+    Filtro Livello 2 (IA via Groq API).
+    Usa 'openai/gpt-oss-120b' con fallback su 'llama-3.3-70b-versatile'.
+    Richiede JSON con confirmed, confidence, reason.
+    """
+    if not api_key:
+        logging.info(f"[DRY-RUN] GROQ_API_KEY non impostata. Simulazione IA confermata per {ticker}.")
+        return {
+            'confirmed': True,
+            'confidence': 85,
+            'reason': "Test locale senza API Groq: segnale confermato in simulazione."
+        }
+
+    try:
+        from groq import Groq
+        client = Groq(api_key=api_key)
+    except Exception as e:
+        logging.error(f"Errore caricamento client Groq: {e}")
+        return {'confirmed': False, 'confidence': 0, 'reason': f"Errore client Groq: {e}"}
+
+    prompt = f"""Sei un analista quantitativo di mercato. Valuta la validità del seguente segnale operativo.
+
+Ticker: {ticker}
+Tipo Segnale: {l1_data['signal']}
+Prezzo Attuale: {l1_data['price']:.2f}
+RSI (14): {l1_data['rsi']:.1f}
+EMA 50: {l1_data['ema50']:.2f} | EMA 200: {l1_data['ema200']:.2f}
+ADX (14): {l1_data['adx']:.1f}
+Stop-Loss Dinamico (2xATR): {l1_data['stop_loss']:.2f}
+Supporto 30gg: {l1_data['support_30']:.2f} | Resistenza 30gg: {l1_data['resistance_30']:.2f}
+Motivi Tecnici L1: {', '.join(l1_data['reasons'])}
+
+Restituisci tassativamente un JSON valido con questa struttura esatta:
+{{
+  "confirmed": true/false,
+  "confidence": int (0-100),
+  "reason": "spiegazione sintetica in italiano di massimo 25 parole"
+}}
+"""
+
+    models_to_try = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
+
+    for model in models_to_try:
+        try:
+            logging.info(f"Chiamata Groq API per {ticker} (modello '{model}')...")
+            response = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": "Sei un assistente finanziario esperto. Rispondi solo in formato JSON valido."},
+                    {"role": "user", "content": prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.2
+            )
+            content = response.choices[0].message.content
+            data = json.loads(content)
+
+            return {
+                'confirmed': bool(data.get("confirmed", False)),
+                'confidence': int(data.get("confidence", 0)),
+                'reason': str(data.get("reason", "Nessuna motivazione fornita."))
+            }
+        except Exception as e:
+            logging.warning(f"Chiamata Groq fallita con modello '{model}' per {ticker}: {e}")
+            continue
+
+    logging.error(f"Tutti i modelli Groq sono falliti per {ticker}.")
+    return {'confirmed': False, 'confidence': 0, 'reason': 'Errore API Groq (tutti i modelli falliti)'}
+
+
+def send_telegram_notification(alerts, bot_token, chat_id):
+    """
+    Invia il report formattato HTML su Telegram SOLO se c'è almeno un alert confermato.
+    Se le credenziali mancano (es. dry-run locale), stampa a terminale senza andare in crash.
+    """
+    if not alerts:
+        logging.info("Nessun alert confermato da inviare.")
+        return
+
+    lines = ["📊 <b>SCREENER FINANZIARIO - REPORT ALERT</b>\n"]
+
+    for alert in alerts:
+        ticker = alert['ticker']
+        sig = alert['signal']
+        emoji = "🟢 <b>BUY (ACQUISTO)</b>" if sig == "BUY" else "🔴 <b>SELL (VENDITA)</b>"
+
+        l1 = alert['l1']
+        l2 = alert['l2']
+
+        line = (
+            f"{emoji} <b>{ticker}</b>\n"
+            f"💰 <b>Prezzo:</b> {l1['price']:.2f}\n"
+            f"📈 <b>RSI(14):</b> {l1['rsi']:.1f} | <b>ADX(14):</b> {l1['adx']:.1f}\n"
+            f"📊 <b>EMA50:</b> {l1['ema50']:.2f} | <b>EMA200:</b> {l1['ema200']:.2f}\n"
+            f"🛑 <b>Stop-Loss (2xATR):</b> {l1['stop_loss']:.2f}\n"
+            f"🛡 <b>Sup 30gg:</b> {l1['support_30']:.2f} | 🎯 <b>Res 30gg:</b> {l1['resistance_30']:.2f}\n"
+            f"🔍 <b>Filtro L1:</b> {', '.join(l1['reasons'])}\n"
+            f"🤖 <b>AI Groq ({l2['confidence']}% conf.):</b> {l2['reason']}\n"
+            f"----------------------------------------"
+        )
+        lines.append(line)
+
+    msg_text = "\n".join(lines)
+
+    if not bot_token or not chat_id:
+        logging.info("================ REPORT TELEGRAM (STAMPA A TERMINALE - NO CREDENZIALI) ================")
+        print(msg_text)
+        logging.info("========================================================================================")
+        return
+
+    logging.info("Invio notifica Telegram via API sendMessage...")
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": msg_text,
+        "parse_mode": "HTML"
+    }
+
+    try:
+        res = req_lib.post(url, json=payload, timeout=10)
+        res.raise_for_status()
+        logging.info("Notifica Telegram inviata con successo!")
+        print(msg_text)
+    except Exception as e:
+        logging.error(f"Errore invio messaggio Telegram: {e}")
+        print(msg_text)
+
+
+def main():
+    config_path = os.path.join(os.path.dirname(__file__) or ".", "config.json")
+    if not os.path.exists(config_path):
+        logging.error("File config.json non trovato!")
+        return
+
+    with open(config_path, "r", encoding="utf-8") as f:
+        config = json.load(f)
+
+    portafoglio = config.get("portafoglio", [])
+    watchlist = config.get("watchlist", [])
+
+    all_tickers = list(set(portafoglio + watchlist))
+    if not all_tickers:
+        logging.info("Nessun ticker configurato in config.json.")
+        return
+
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID")
+
+    ticker_data = fetch_data(all_tickers)
+    alerts = []
+
+    for ticker, df in ticker_data.items():
+        df_ind = calculate_indicators(df)
+        if df_ind is None:
+            continue
+
+        is_portafoglio = ticker in portafoglio
+        is_watchlist = ticker in watchlist
+
+        l1_result = None
+        if is_portafoglio:
+            l1_result = check_level1(df_ind, signal_type='SELL')
+        if not l1_result and is_watchlist:
+            l1_result = check_level1(df_ind, signal_type='BUY')
+
+        if l1_result:
+            logging.info(f"Ticker '{ticker}' ha superato il Filtro L1 ({l1_result['signal']}). Motivazioni: {l1_result['reasons']}")
+
+            # Filtro Livello 2 (IA Groq)
+            l2_result = check_level2_groq(ticker, l1_result, groq_api_key)
+
+            # Scarta segnali BUY (o SELL) con confirmed == False o confidence < 65
+            if l2_result['confirmed'] and l2_result['confidence'] >= 65:
+                logging.info(f"Ticker '{ticker}' CONFERMATO da IA (confidence: {l2_result['confidence']}%).")
+                alerts.append({
+                    'ticker': ticker,
+                    'signal': l1_result['signal'],
+                    'l1': l1_result,
+                    'l2': l2_result
+                })
+            else:
+                logging.info(f"Ticker '{ticker}' SCARTATO da IA (confirmed={l2_result['confirmed']}, confidence={l2_result['confidence']}%).")
+
+    send_telegram_notification(alerts, telegram_bot_token, telegram_chat_id)
+
+
+if __name__ == "__main__":
+    main()

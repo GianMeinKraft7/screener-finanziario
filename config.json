@@ -2,19 +2,23 @@
   "portafoglio": [
     "AAPL",
     "NVDA",
-    "RACE.MI",
-    "ENI.MI"
+    "MSFT",
+    "TSLA"
   ],
   "watchlist": [
-    "MSFT",
     "GOOGL",
     "AMZN",
-    "TSLA",
     "META",
     "AMD",
-    "ISP.MI",
-    "UCG.MI",
-    "STLAM.MI",
-    "ENEL.MI"
+    "NFLX",
+    "PLTR",
+    "AVGO",
+    "UBER",
+    "COIN",
+    "SMCI",
+    "CRM",
+    "INTC",
+    "QCOM",
+    "ARM"
   ]
 }

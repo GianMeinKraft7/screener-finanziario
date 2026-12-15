@@ -4,7 +4,6 @@ import logging
 import requests as req_lib
 import pandas as pd
 import numpy as np
-from curl_cffi import requests as curl_requests
 import yfinance as yf
 
 # Carica .env se esiste (per uso locale senza configurare variabili d'ambiente di sistema)
@@ -21,44 +20,63 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 def fetch_data(tickers):
     """
     Scarica i dati storici a 1 anno per tutti i ticker in un'unica chiamata bulk via yfinance.
-    Usa curl_cffi con HTTPS verificato.
-    Gestisce in modo sicuro MultiIndex, ticker delistati ed errori di rete.
+    Gestisce in modo sicuro MultiIndex, ticker delistati ed errori di rete senza bloccare l'esecuzione.
     """
     if not tickers:
         return {}
 
-    logging.info(f"Scaricamento dati bulk per {len(tickers)} ticker via yfinance con curl_cffi...")
-
-    # Crea una sessione con verifica SSL attiva
-    session = curl_requests.Session()
-
+    logging.info(f"Scaricamento dati bulk per {len(tickers)} ticker via yfinance...")
     try:
-        # Usa Ticker per ogni singolo simbolo con la sessione certificata
-        ticker_data = {}
-        for t in tickers:
-            try:
-                logging.info(f"Scarico dati per {t}...")
-                ticker = yf.Ticker(t, session=session._request)
-                hist = ticker.history(period="1y", interval="1d", auto_adjust=True)
-
-                if hist is None or hist.empty:
-                    logging.warning(f"Nessun dato per '{t}' (vuoto o delistato)")
-                    continue
-
-                hist = hist.dropna(subset=['Close'])
-                if len(hist) >= 30:
-                    ticker_data[t] = hist
-                else:
-                    logging.warning(f"Ticker '{t}' ignorato: dati insufficienti ({len(hist)} barre).")
-            except Exception as e:
-                logging.warning(f"Errore scaricamento ticker '{t}': {e}")
-                continue
-
-        return ticker_data
-
+        df_all = yf.download(
+            tickers=tickers,
+            period="1y",
+            interval="1d",
+            group_by="ticker",
+            auto_adjust=True,
+            threads=True,
+            progress=False
+        )
     except Exception as e:
         logging.error(f"Errore nello scaricamento dati yfinance: {e}")
         return {}
+
+    ticker_data = {}
+    if df_all is None or df_all.empty:
+        logging.warning("Nessun dato scaricato da yfinance (DataFrame vuoto).")
+        return ticker_data
+
+    for t in tickers:
+        try:
+            if isinstance(df_all.columns, pd.MultiIndex):
+                lvl0 = df_all.columns.get_level_values(0)
+                if t in lvl0:
+                    # Struttura (ticker, colonna)
+                    t_df = df_all[t].copy()
+                else:
+                    lvl1 = df_all.columns.get_level_values(1)
+                    if t in lvl1:
+                        # Struttura (colonna, ticker)
+                        t_df = df_all.xs(t, level=1, axis=1).copy()
+                    else:
+                        logging.warning(f"Ticker '{t}': nessun dato trovato (delistato o errore di rete).")
+                        continue
+            else:
+                # Un solo ticker: colonne semplici
+                t_df = df_all.copy()
+
+            if 'Close' not in t_df.columns:
+                logging.warning(f"Ticker '{t}': colonna 'Close' mancante, saltato.")
+                continue
+
+            t_df = t_df.dropna(subset=['Close'])
+            if len(t_df) >= 30:
+                ticker_data[t] = t_df
+            else:
+                logging.warning(f"Ticker '{t}' ignorato: dati insufficienti ({len(t_df)} barre).")
+        except Exception as e:
+            logging.warning(f"Errore elaborazione ticker '{t}': {e}")
+
+    return ticker_data
 
 
 def calculate_indicators(df):
@@ -363,7 +381,7 @@ def send_telegram_notification(alerts, bot_token, chat_id):
 
 
 def main():
-    config_path = os.path.join(os.path.dirname(__file__) or ".", "config.json")
+    config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
     if not os.path.exists(config_path):
         logging.error("File config.json non trovato!")
         return
@@ -374,7 +392,8 @@ def main():
     portafoglio = config.get("portafoglio", [])
     watchlist = config.get("watchlist", [])
 
-    all_tickers = list(set(portafoglio + watchlist))
+    # Dedup preservando l'ordine
+    all_tickers = list(dict.fromkeys(portafoglio + watchlist))
     if not all_tickers:
         logging.info("Nessun ticker configurato in config.json.")
         return
@@ -387,36 +406,39 @@ def main():
     alerts = []
 
     for ticker, df in ticker_data.items():
-        df_ind = calculate_indicators(df)
-        if df_ind is None:
-            continue
+        try:
+            df_ind = calculate_indicators(df)
+            if df_ind is None:
+                continue
 
-        is_portafoglio = ticker in portafoglio
-        is_watchlist = ticker in watchlist
+            is_portafoglio = ticker in portafoglio
+            is_watchlist = ticker in watchlist
 
-        l1_result = None
-        if is_portafoglio:
-            l1_result = check_level1(df_ind, signal_type='SELL')
-        if not l1_result and is_watchlist:
-            l1_result = check_level1(df_ind, signal_type='BUY')
+            l1_result = None
+            if is_portafoglio:
+                l1_result = check_level1(df_ind, signal_type='SELL')
+            if not l1_result and is_watchlist:
+                l1_result = check_level1(df_ind, signal_type='BUY')
 
-        if l1_result:
-            logging.info(f"Ticker '{ticker}' ha superato il Filtro L1 ({l1_result['signal']}). Motivazioni: {l1_result['reasons']}")
+            if l1_result:
+                logging.info(f"Ticker '{ticker}' ha superato il Filtro L1 ({l1_result['signal']}). Motivazioni: {l1_result['reasons']}")
 
-            # Filtro Livello 2 (IA Groq)
-            l2_result = check_level2_groq(ticker, l1_result, groq_api_key)
+                # Filtro Livello 2 (IA Groq)
+                l2_result = check_level2_groq(ticker, l1_result, groq_api_key)
 
-            # Scarta segnali BUY (o SELL) con confirmed == False o confidence < 65
-            if l2_result['confirmed'] and l2_result['confidence'] >= 65:
-                logging.info(f"Ticker '{ticker}' CONFERMATO da IA (confidence: {l2_result['confidence']}%).")
-                alerts.append({
-                    'ticker': ticker,
-                    'signal': l1_result['signal'],
-                    'l1': l1_result,
-                    'l2': l2_result
-                })
-            else:
-                logging.info(f"Ticker '{ticker}' SCARTATO da IA (confirmed={l2_result['confirmed']}, confidence={l2_result['confidence']}%).")
+                # Scarta segnali con confirmed == False o confidence < 65
+                if l2_result['confirmed'] and l2_result['confidence'] >= 65:
+                    logging.info(f"Ticker '{ticker}' CONFERMATO da IA (confidence: {l2_result['confidence']}%).")
+                    alerts.append({
+                        'ticker': ticker,
+                        'signal': l1_result['signal'],
+                        'l1': l1_result,
+                        'l2': l2_result
+                    })
+                else:
+                    logging.info(f"Ticker '{ticker}' SCARTATO da IA (confirmed={l2_result['confirmed']}, confidence={l2_result['confidence']}%).")
+        except Exception as e:
+            logging.warning(f"Errore analisi ticker '{ticker}': {e}")
 
     send_telegram_notification(alerts, telegram_bot_token, telegram_chat_id)
 

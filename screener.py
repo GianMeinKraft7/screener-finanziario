@@ -81,25 +81,41 @@ def fetch_data(tickers):
 
 def calculate_indicators(df):
     """
-    Calcola tutti gli indicatori tecnici richiesti usando unicamente pandas e numpy.
-    - EMA 50 ed EMA 200
+    Calcola tutti gli indicatori tecnici usando unicamente pandas e numpy:
+    - SMA 20/50/200, EMA 20/50/200
     - RSI (14)
+    - Stocastico slow (14, 3, 3) e fast (9, 6)
+    - StochRSI (14)
     - Bande di Bollinger (20, 2)
     - MACD (12, 26, 9)
-    - ADX (14)
-    - ATR (14)
+    - ATR (14), ADX (14)
+    - CCI (14)
+    - Highest High / Lowest Low (14)
+    - Ultimate Oscillator (7, 14, 28)
+    - ROC (12)
+    - Williams %R (14)
+    - Bull/Bear Power (13) [Elder]
     """
     if len(df) < 30:
         return None
 
     df = df.copy()
+    close = df['Close']
+    high = df['High']
+    low = df['Low']
 
-    # EMA 50 ed EMA 200
-    df['EMA50'] = df['Close'].ewm(span=50, adjust=False).mean()
-    df['EMA200'] = df['Close'].ewm(span=200, adjust=False).mean()
+    # --- SMA 20/50/200 ---
+    df['SMA20'] = close.rolling(20).mean()
+    df['SMA50'] = close.rolling(50).mean()
+    df['SMA200'] = close.rolling(200).mean()
 
-    # RSI (14) - Smoothing di Wilder
-    delta = df['Close'].diff()
+    # --- EMA 20/50/200 ---
+    df['EMA20'] = close.ewm(span=20, adjust=False).mean()
+    df['EMA50'] = close.ewm(span=50, adjust=False).mean()
+    df['EMA200'] = close.ewm(span=200, adjust=False).mean()
+
+    # --- RSI (14) - Smoothing di Wilder ---
+    delta = close.diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
     avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
@@ -107,28 +123,46 @@ def calculate_indicators(df):
     rs = avg_gain / (avg_loss + 1e-10)
     df['RSI'] = 100 - (100 / (1 + rs))
 
-    # Bande di Bollinger (20, 2)
-    df['BB_Mid'] = df['Close'].rolling(window=20).mean()
-    df['BB_Std'] = df['Close'].rolling(window=20).std()
+    # --- Stocastico slow (14, 3, 3) ---
+    ll14 = low.rolling(14).min()
+    hh14 = high.rolling(14).max()
+    raw_k14 = 100 * (close - ll14) / (hh14 - ll14 + 1e-10)
+    df['STOCH_K'] = raw_k14.rolling(3).mean()          # %K lento
+    df['STOCH_D'] = df['STOCH_K'].rolling(3).mean()    # %D lento
+
+    # --- Stocastico fast (9, 6) ---
+    ll9 = low.rolling(9).min()
+    hh9 = high.rolling(9).max()
+    df['STOCH96_K'] = 100 * (close - ll9) / (hh9 - ll9 + 1e-10)
+    df['STOCH96_D'] = df['STOCH96_K'].rolling(6).mean()
+
+    # --- StochRSI (14) ---
+    rsi_min = df['RSI'].rolling(14).min()
+    rsi_max = df['RSI'].rolling(14).max()
+    df['STOCHRSI'] = 100 * (df['RSI'] - rsi_min) / (rsi_max - rsi_min + 1e-10)
+
+    # --- Bande di Bollinger (20, 2) ---
+    df['BB_Mid'] = close.rolling(window=20).mean()
+    df['BB_Std'] = close.rolling(window=20).std()
     df['BB_Upper'] = df['BB_Mid'] + (2 * df['BB_Std'])
     df['BB_Lower'] = df['BB_Mid'] - (2 * df['BB_Std'])
 
-    # MACD (12, 26, 9)
-    ema12 = df['Close'].ewm(span=12, adjust=False).mean()
-    ema26 = df['Close'].ewm(span=26, adjust=False).mean()
+    # --- MACD (12, 26, 9) ---
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
     df['MACD'] = ema12 - ema26
     df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
 
-    # ATR (14)
-    high_low = df['High'] - df['Low']
-    high_cp = (df['High'] - df['Close'].shift(1)).abs()
-    low_cp = (df['Low'] - df['Close'].shift(1)).abs()
+    # --- ATR (14) ---
+    high_low = high - low
+    high_cp = (high - close.shift(1)).abs()
+    low_cp = (low - close.shift(1)).abs()
     tr = pd.concat([high_low, high_cp, low_cp], axis=1).max(axis=1)
     df['ATR'] = tr.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
 
-    # ADX (14)
-    up_move = df['High'] - df['High'].shift(1)
-    down_move = df['Low'].shift(1) - df['Low']
+    # --- ADX (14) ---
+    up_move = high - high.shift(1)
+    down_move = low.shift(1) - low
 
     plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
     minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
@@ -142,7 +176,69 @@ def calculate_indicators(df):
     dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di + 1e-10)
     df['ADX'] = dx.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
 
+    # --- CCI (14) ---
+    tp = (high + low + close) / 3
+    sma_tp = tp.rolling(14).mean()
+    mean_dev = (tp - sma_tp).abs().rolling(14).mean()
+    df['CCI'] = (tp - sma_tp) / (0.015 * mean_dev + 1e-10)
+
+    # --- Highest High / Lowest Low (14) ---
+    df['HH14'] = hh14
+    df['LL14'] = ll14
+
+    # --- Ultimate Oscillator (7, 14, 28) ---
+    true_low = pd.concat([low, close.shift(1)], axis=1).min(axis=1)
+    buying_pressure = close - true_low
+    true_range = pd.concat([high, close.shift(1)], axis=1).max(axis=1) - true_low
+    avg7 = buying_pressure.rolling(7).sum() / (true_range.rolling(7).sum() + 1e-10)
+    avg14 = buying_pressure.rolling(14).sum() / (true_range.rolling(14).sum() + 1e-10)
+    avg28 = buying_pressure.rolling(28).sum() / (true_range.rolling(28).sum() + 1e-10)
+    df['UO'] = 100 * (4 * avg7 + 2 * avg14 + avg28) / 7
+
+    # --- ROC (12) ---
+    df['ROC'] = 100 * (close / close.shift(12) - 1)
+
+    # --- Williams %R (14) ---
+    df['WPR'] = -100 * (hh14 - close) / (hh14 - ll14 + 1e-10)
+
+    # --- Bull/Bear Power (13) [Elder] ---
+    ema13 = close.ewm(span=13, adjust=False).mean()
+    df['BULL'] = high - ema13
+    df['BEAR'] = low - ema13
+
     return df
+
+
+def compute_pivots(prev_row):
+    """
+    Punti pivot di livello calcolati sulla candela precedente (giornaliera):
+    classici (floor) e a Fibonacci. Ritorna dizionario P, R1-R3, S1-S3.
+    """
+    h = float(prev_row['High'])
+    l = float(prev_row['Low'])
+    c = float(prev_row['Close'])
+    p = (h + l + c) / 3.0
+    rng = h - l
+
+    classic = {
+        'P': p,
+        'R1': 2 * p - l,
+        'S1': 2 * p - h,
+        'R2': p + rng,
+        'S2': p - rng,
+        'R3': h + 2 * (p - l),
+        'S3': l - 2 * (h - p),
+    }
+    fib = {
+        'P': p,
+        'R1': p + 0.382 * rng,
+        'S1': p - 0.382 * rng,
+        'R2': p + 0.618 * rng,
+        'S2': p - 0.618 * rng,
+        'R3': p + rng,
+        'S3': p - rng,
+    }
+    return {'classic': classic, 'fib': fib}
 
 
 def check_level1(df, signal_type):
@@ -380,9 +476,19 @@ def send_telegram_notification(alerts, bot_token, chat_id):
         print(msg_text)
 
 
+def _safe(v, nd=2):
+    """Converte in float arrotondato; None se NaN (per un JSON valido da leggere in JS)."""
+    try:
+        if v is None or pd.isna(v):
+            return None
+        return round(float(v), nd)
+    except (TypeError, ValueError):
+        return None
+
+
 def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, pending_alerts):
     """
-    Costruisce il JSON della dashboard con TUTTI i titoli analizzati.
+    Costruisce il JSON della dashboard con TUTTI i titoli analizzati e TUTTI gli indicatori.
     Segnale: BUY/SELL se confermato dall'IA, 'watch' se supera solo il filtro matematico L1,
     '' se nessun segnale.
     """
@@ -396,6 +502,7 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
             continue
 
         last = df_ind.iloc[-1]
+        prev = df_ind.iloc[-2]
         prev_close = float(df_ind['Close'].iloc[-2]) if len(df_ind) > 1 else float(last['Close'])
         price = float(last['Close'])
         change_pct = ((price - prev_close) / prev_close * 100) if prev_close else 0.0
@@ -415,20 +522,40 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
             signal = 'watch'
             reason = ', '.join(pending_map[ticker]['reasons'])
 
+        pivots = compute_pivots(prev)
+
         rows.append({
             'ticker': ticker,
             'list': 'portafoglio' if ticker in portafoglio else 'watchlist',
             'price': round(price, 2),
             'change_pct': round(change_pct, 2),
-            'rsi': round(float(last['RSI']), 1),
-            'adx': round(float(last['ADX']), 1),
-            'ema50': round(float(last['EMA50']), 2),
-            'ema200': round(float(last['EMA200']), 2),
-            'support30': round(float(df_ind['Low'].iloc[-30:].min()), 2),
-            'resistance30': round(float(df_ind['High'].iloc[-30:].max()), 2),
-            'stop_loss': round(price - 2 * float(last['ATR']), 2),
             'signal': signal,
-            'reason': reason
+            'reason': reason,
+            # Medie mobili
+            'sma20': _safe(last['SMA20']), 'sma50': _safe(last['SMA50']), 'sma200': _safe(last['SMA200']),
+            'ema20': _safe(last['EMA20']), 'ema50': _safe(last['EMA50']), 'ema200': _safe(last['EMA200']),
+            # Oscillatori
+            'rsi': _safe(last['RSI'], 1),
+            'stoch_k': _safe(last['STOCH_K'], 1), 'stoch_d': _safe(last['STOCH_D'], 1),
+            'stoch96_k': _safe(last['STOCH96_K'], 1), 'stoch96_d': _safe(last['STOCH96_D'], 1),
+            'stochrsi': _safe(last['STOCHRSI'], 1),
+            'cci': _safe(last['CCI'], 1),
+            'uo': _safe(last['UO'], 1),
+            'wpr': _safe(last['WPR'], 1),
+            'roc': _safe(last['ROC'], 2),
+            # Trend
+            'adx': _safe(last['ADX'], 1),
+            'macd': _safe(last['MACD'], 3), 'macd_signal': _safe(last['MACD_Signal'], 3),
+            'bull': _safe(last['BULL'], 2), 'bear': _safe(last['BEAR'], 2),
+            # Volatilità e range
+            'atr': _safe(last['ATR'], 2),
+            'hh14': _safe(last['HH14']), 'll14': _safe(last['LL14']),
+            'support30': _safe(df_ind['Low'].iloc[-30:].min()),
+            'resistance30': _safe(df_ind['High'].iloc[-30:].max()),
+            'stop_loss': _safe(price - 2 * float(last['ATR'])) if not pd.isna(last['ATR']) else None,
+            # Pivot (classici e Fibonacci)
+            'pivots_classic': {k: _safe(v) for k, v in pivots['classic'].items()},
+            'pivots_fib': {k: _safe(v) for k, v in pivots['fib'].items()},
         })
 
     dashboard = {

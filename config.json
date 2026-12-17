@@ -1,33 +1,11 @@
 {
-  "portafoglio": [
-    "AAPL",
-    "NVDA",
-    "MSFT",
-    "TSLA"
-  ],
+  "portafoglio": [],
   "watchlist": [
-    "GOOGL", "AMZN", "META", "AVGO", "ORCL", "CRM", "ADBE", "NFLX", "CSCO", "IBM", "TXN", "NOW", "WDAY", "INTU", "ADSK", "TEAM", "TWLO", "ZS", "OKTA", "NET", "DDOG", "MDB", "SNOW", "APP",
-    "AMD", "INTC", "QCOM", "MU", "MRVL", "ON", "ARM", "TSM", "ASML", "LRCX", "AMAT", "KLAC", "ADI", "NXPI", "ANET", "SMCI", "DELL", "WDC", "STX", "ALAB",
-    "PLTR", "AI", "BBAI", "SOUN", "IONQ", "RGTI", "QBTS", "CRWV", "NBIS", "VRT", "CEG", "VST",
-    "TLN", "SMR", "OKLO", "LEU", "CCJ", "BWXT",
-    "COIN", "MSTR", "MARA", "RIOT", "CLSK", "HUT", "WULF", "CIFR", "IREN",
-    "F", "GM", "RIVN", "LCID", "NIO", "XPEV", "LI", "BYDDY", "CHPT", "CVNA",
-    "GME", "AMC", "NOK", "BB", "HOOD", "SOFI", "UPST", "AFRM", "OPEN", "LMND", "CART", "RDDT",
-    "BA", "LMT", "RTX", "NOC", "GD", "GE", "CAT", "DE", "LUNR", "RKLB",
-    "JOBY", "ACHR",
-    "BABA", "JD", "PDD", "BIDU",
-    "PYPL", "XYZ", "V", "MA", "AXP", "SCHW", "FIS", "GPN",
-    "JPM", "BAC", "WFC", "GS", "MS", "C",
-    "BRK-B", "UNH", "ELV", "LLY", "NVO", "PFE", "MRNA", "JNJ", "ABBV", "MRK",
-    "AMGN", "GILD", "VRTX", "REGN", "HIMS", "TEM",
-    "WMT", "COST", "TGT", "HD", "LOW", "NKE", "SBUX", "MCD", "KO", "PEP", "DIS", "CMG", "LULU", "CAVA",
-    "UBER", "LYFT", "ABNB", "DASH", "MAR", "DAL", "UAL",
-    "XOM", "CVX", "COP", "OXY", "SLB", "EOG", "HAL", "DVN",
-    "FCX", "NEM", "AEM", "NUE",
-    "T", "VZ", "TMUS",
-    "WBD", "PSKY", "CMCSA", "ROKU", "SPOT", "TTWO", "U", "RBLX",
-    "O", "AMT", "PLD", "SPG", "DLR",
-    "SPY", "QQQ", "IWM", "VTI", "ARKK", "SOXL", "TQQQ", "SQQQ", "GLD", "SLV",
-    "TLT", "SMH"
+    "LMT", "RTX", "NOC", "GD", "BA", "GE", "LHX", "HII", "HWM", "KTOS", "RKLB", "LUNR", "JOBY", "ACHR", "ASTS", "OSK",
+    "NVDA", "TSM", "AVGO", "ASML", "AMD", "INTC", "QCOM", "MU", "AMAT", "LRCX", "KLAC", "ADI", "NXPI", "MRVL", "ARM", "SMCI", "ANET", "DELL", "VRT", "CRWV", "ALAB",
+    "MSFT", "GOOGL", "AMZN", "META", "ORCL", "CRM", "ADBE", "NOW", "PLTR", "WDAY", "INTU", "ADSK", "TEAM", "ZS", "OKTA", "NET", "DDOG", "MDB", "SNOW", "APP", "PANW", "FTNT",
+    "FSLR", "ENPH", "SEDG", "RUN", "CEG", "VST", "TLN", "SMR", "OKLO", "LEU", "CCJ", "BWXT", "GEV", "XOM", "CVX",
+    "LLY", "NVO", "PFE", "JNJ", "ABBV", "MRK", "AMGN", "GILD", "VRTX", "REGN", "MRNA", "BMY", "ISRG", "HIMS", "TEM",
+    "TSLA", "F", "GM", "RIVN", "RACE", "HMC", "TM", "STLA", "CAT", "DE", "CMI"
   ]
 }

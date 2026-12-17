@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screener USA</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #171e2e;
+    --panel2: #1c2537;
+    --text: #e6eaf2;
+    --muted: #8b94a8;
+    --border: #26304a;
+    --green: #2ecc71;
+    --green-dim: rgba(46, 204, 113, .15);
+    --red: #e74c3c;
+    --red-dim: rgba(231, 76, 60, .15);
+    --amber: #f39c12;
+    --amber-dim: rgba(243, 156, 18, .15);
+    --accent: #4f8cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+  h1 { font-size: 22px; margin: 0; }
+  #updated { color: var(--muted); font-size: 13px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 14px; font-size: 13px;
+  }
+  .stat b { font-size: 16px; margin-left: 6px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button, input {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer;
+  }
+  input { cursor: text; flex: 1; min-width: 160px; }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 720px; }
+  th, td { padding: 9px 10px; text-align: right; white-space: nowrap; }
+  th { background: var(--panel2); color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { text-align: left; }
+  tbody tr { border-top: 1px solid var(--border); }
+  tbody tr:hover { background: var(--panel2); }
+  tbody tr.row-buy { background: var(--green-dim); }
+  tbody tr.row-sell { background: var(--red-dim); }
+  tbody tr.row-watch { background: var(--amber-dim); }
+  .sig { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+  .sig-buy { background: var(--green); color: #06220f; }
+  .sig-sell { background: var(--red); color: #fff; }
+  .sig-watch { background: var(--amber); color: #3d2800; }
+  .up { color: var(--green); }
+  .down { color: var(--red); }
+  .reason { color: var(--muted); font-size: 12px; white-space: normal; max-width: 320px; min-width: 200px; text-align: left; }
+  #error { color: var(--amber); background: var(--amber-dim); padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; display: none; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.5; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f6fa; --panel: #ffffff; --panel2: #eaeef5; --text: #1a2233; --muted: #5c667a; --border: #d5dbe7; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Screener USA</h1>
+  <span id="updated">caricamento…</span>
+</header>
+
+<div id="error"></div>
+
+<div class="stats">
+  <span class="stat">Titoli analizzati<b id="s-total">–</b></span>
+  <span class="stat">🟢 BUY confermati<b id="s-buy">–</b></span>
+  <span class="stat">🔴 SELL confermati<b id="s-sell">–</b></span>
+  <span class="stat">🟡 Da monitorare<b id="s-watch">–</b></span>
+</div>
+
+<div class="toolbar">
+  <button id="f-all" class="active">Tutti</button>
+  <button id="f-buy">BUY</button>
+  <button id="f-sell">SELL</button>
+  <button id="f-watch">Da monitorare</button>
+  <button id="f-port">Portafoglio</button>
+  <input id="q" type="search" placeholder="Cerca ticker…">
+</div>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr>
+        <th data-key="ticker">Ticker</th>
+        <th data-key="list">Lista</th>
+        <th data-key="signal">Segnale</th>
+        <th data-key="price">Prezzo</th>
+        <th data-key="change_pct">Var %</th>
+        <th data-key="rsi">RSI</th>
+        <th data-key="adx">ADX</th>
+        <th data-key="support30">Sup 30g</th>
+        <th data-key="resistance30">Res 30g</th>
+        <th data-key="stop_loss">Stop-Loss</th>
+        <th>Motivazione</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<footer>
+  Dati via Yahoo Finance · Segnali generati automaticamente e confermati da IA (Groq).
+  Non è consulenza finanziaria. La pagina si aggiorna ogni ora durante l'apertura di Wall Street.
+</footer>
+
+<script>
+const REASON_LEN = 140;
+let DATA = [];
+let filter = 'all';
+let sortKey = 'signal';
+let sortDir = -1; // segnali importanti prima
+const order = { BUY: 0, SELL: 1, watch: 2, '': 3 };
+
+function fmt(v, d = 2) {
+  if (v === null || v === undefined || v === '' || isNaN(v)) return '–';
+  return Number(v).toFixed(d);
+}
+
+function render() {
+  const q = document.getElementById('q').value.trim().toUpperCase();
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = '';
+
+  const rows = DATA
+    .filter(r => filter === 'all' ? true : filter === 'port' ? r.list === 'portafoglio' : r.signal === filter)
+    .filter(r => !q || r.ticker.toUpperCase().includes(q))
+    .sort((a, b) => {
+      let va = a[sortKey], vb = b[sortKey];
+      if (sortKey === 'signal') { va = order[va]; vb = order[vb]; }
+      if (typeof va === 'string') return va.localeCompare(vb) * sortDir;
+      return ((va ?? -1e9) - (vb ?? -1e9)) * sortDir;
+    });
+
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    if (r.signal) tr.className = 'row-' + r.signal;
+
+    const sigHtml = r.signal
+      ? `<span class="sig sig-${r.signal}">${r.signal === 'watch' ? 'MONITOR' : r.signal}</span>`
+      : '–';
+    const chg = r.change_pct;
+    const chgClass = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
+
+    tr.innerHTML = `
+      <td><b>${r.ticker}</b></td>
+      <td>${r.list === 'portafoglio' ? '📦' : '👀'}</td>
+      <td>${sigHtml}</td>
+      <td>${fmt(r.price)}</td>
+      <td class="${chgClass}">${chg > 0 ? '+' : ''}${fmt(chg, 2)}%</td>
+      <td>${fmt(r.rsi, 1)}</td>
+      <td>${fmt(r.adx, 1)}</td>
+      <td>${fmt(r.support30)}</td>
+      <td>${fmt(r.resistance30)}</td>
+      <td>${fmt(r.stop_loss)}</td>
+      <td class="reason">${(r.reason || '').slice(0, REASON_LEN) || '–'}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+function updateStats() {
+  const buy = DATA.filter(r => r.signal === 'BUY').length;
+  const sell = DATA.filter(r => r.signal === 'SELL').length;
+  const watch = DATA.filter(r => r.signal === 'watch').length;
+  document.getElementById('s-total').textContent = DATA.length;
+  document.getElementById('s-buy').textContent = buy;
+  document.getElementById('s-sell').textContent = sell;
+  document.getElementById('s-watch').textContent = watch;
+}
+
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+  document.getElementById('f-' + (f === 'port' ? 'port' : f)).classList.add('active');
+  render();
+}
+
+document.getElementById('f-all').onclick = () => setFilter('all');
+document.getElementById('f-buy').onclick = () => setFilter('buy');
+document.getElementById('f-sell').onclick = () => setFilter('sell');
+document.getElementById('f-watch').onclick = () => setFilter('watch');
+document.getElementById('f-port').onclick = () => setFilter('port');
+document.getElementById('q').oninput = render;
+
+document.querySelectorAll('th[data-key]').forEach(th => {
+  th.onclick = () => {
+    const k = th.dataset.key;
+    if (sortKey === k) sortDir *= -1;
+    else { sortKey = k; sortDir = k === 'ticker' || k === 'list' ? 1 : -1; }
+    render();
+  };
+});
+
+async function load() {
+  try {
+    const res = await fetch('dashboard.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    DATA = json.rows || [];
+    document.getElementById('updated').textContent = 'aggiornato: ' + (json.updated_utc || 'n/d');
+    document.getElementById('error').style.display = 'none';
+    updateStats();
+    render();
+  } catch (e) {
+    const el = document.getElementById('error');
+    el.style.display = 'block';
+    el.textContent = 'Impossibile caricare dashboard.json (' + e.message + '). Esegui il workflow su GitHub Actions per generarlo.';
+  }
+}
+
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

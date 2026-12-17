@@ -152,7 +152,7 @@ def check_level1(df, signal_type):
     - BUY (watchlist): Trend rialzista (Prezzo > EMA50 > EMA200 AND ADX > 20) AND Timing (RSI < 30 OR Prezzo <= BB Inf OR MACD Bullish Crossover)
     """
     if df is None or len(df) < 30:
-        return None
+        return None, []
 
     last = df.iloc[-1]
     prev = df.iloc[-2]
@@ -216,7 +216,7 @@ def check_level1(df, signal_type):
                 'support_30': support_30,
                 'resistance_30': resistance_30,
                 'reasons': reasons
-            }
+            }, reasons
 
     elif signal_type == 'BUY':
         uptrend = (curr_price > curr_ema50 > curr_ema200) and (curr_adx > 20)
@@ -246,9 +246,9 @@ def check_level1(df, signal_type):
                 'support_30': support_30,
                 'resistance_30': resistance_30,
                 'reasons': reasons
-            }
+            }, reasons
 
-    return None
+    return None, []
 
 
 def check_level2_groq(ticker, l1_data, api_key):
@@ -380,6 +380,64 @@ def send_telegram_notification(alerts, bot_token, chat_id):
         print(msg_text)
 
 
+def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, pending_alerts):
+    """
+    Costruisce il JSON della dashboard con TUTTI i titoli analizzati.
+    Segnale: BUY/SELL se confermato dall'IA, 'watch' se supera solo il filtro matematico L1,
+    '' se nessun segnale.
+    """
+    confirmed_map = {a['ticker']: a for a in confirmed_alerts}
+    pending_map = {p['ticker']: p for p in pending_alerts}
+
+    rows = []
+    for ticker, df in ticker_data.items():
+        df_ind = calculate_indicators(df)
+        if df_ind is None:
+            continue
+
+        last = df_ind.iloc[-1]
+        prev_close = float(df_ind['Close'].iloc[-2]) if len(df_ind) > 1 else float(last['Close'])
+        price = float(last['Close'])
+        change_pct = ((price - prev_close) / prev_close * 100) if prev_close else 0.0
+
+        l1 = None
+        if ticker in portafoglio:
+            l1, _ = check_level1(df_ind, signal_type='SELL')
+        if l1 is None and ticker in watchlist:
+            l1, _ = check_level1(df_ind, signal_type='BUY')
+
+        signal = ''
+        reason = ''
+        if ticker in confirmed_map:
+            signal = confirmed_map[ticker]['signal']
+            reason = f"{', '.join(confirmed_map[ticker]['l1']['reasons'])} — IA: {confirmed_map[ticker]['l2']['reason']}"
+        elif ticker in pending_map:
+            signal = 'watch'
+            reason = ', '.join(pending_map[ticker]['reasons'])
+
+        rows.append({
+            'ticker': ticker,
+            'list': 'portafoglio' if ticker in portafoglio else 'watchlist',
+            'price': round(price, 2),
+            'change_pct': round(change_pct, 2),
+            'rsi': round(float(last['RSI']), 1),
+            'adx': round(float(last['ADX']), 1),
+            'ema50': round(float(last['EMA50']), 2),
+            'ema200': round(float(last['EMA200']), 2),
+            'support30': round(float(df_ind['Low'].iloc[-30:].min()), 2),
+            'resistance30': round(float(df_ind['High'].iloc[-30:].max()), 2),
+            'stop_loss': round(price - 2 * float(last['ATR']), 2),
+            'signal': signal,
+            'reason': reason
+        })
+
+    dashboard = {
+        'updated_utc': pd.Timestamp.now(tz='UTC').strftime('%d/%m/%Y %H:%M UTC'),
+        'rows': rows
+    }
+    return dashboard
+
+
 def main():
     config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
     if not os.path.exists(config_path):
@@ -404,6 +462,7 @@ def main():
 
     ticker_data = fetch_data(all_tickers)
     alerts = []
+    pending_alerts = []
 
     for ticker, df in ticker_data.items():
         try:
@@ -416,9 +475,9 @@ def main():
 
             l1_result = None
             if is_portafoglio:
-                l1_result = check_level1(df_ind, signal_type='SELL')
+                l1_result, _ = check_level1(df_ind, signal_type='SELL')
             if not l1_result and is_watchlist:
-                l1_result = check_level1(df_ind, signal_type='BUY')
+                l1_result, _ = check_level1(df_ind, signal_type='BUY')
 
             if l1_result:
                 logging.info(f"Ticker '{ticker}' ha superato il Filtro L1 ({l1_result['signal']}). Motivazioni: {l1_result['reasons']}")
@@ -437,10 +496,21 @@ def main():
                     })
                 else:
                     logging.info(f"Ticker '{ticker}' SCARTATO da IA (confirmed={l2_result['confirmed']}, confidence={l2_result['confidence']}%).")
+                    pending_alerts.append({'ticker': ticker, 'reasons': l1_result['reasons']})
         except Exception as e:
             logging.warning(f"Errore analisi ticker '{ticker}': {e}")
 
     send_telegram_notification(alerts, telegram_bot_token, telegram_chat_id)
+
+    # Salva il JSON della dashboard (tutti i titoli, non solo gli alert)
+    try:
+        dashboard = build_dashboard_json(ticker_data, portafoglio, watchlist, alerts, pending_alerts)
+        out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(dashboard, f, ensure_ascii=False)
+        logging.info(f"Dashboard aggiornata: {out_path} ({len(dashboard['rows'])} titoli).")
+    except Exception as e:
+        logging.error(f"Errore creazione dashboard.json: {e}")
 
 
 if __name__ == "__main__":

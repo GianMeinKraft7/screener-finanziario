@@ -7,6 +7,9 @@ on:
     - cron: '0 13-21 * * 1-5'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   run-screener:
     runs-on: ubuntu-latest
@@ -31,3 +34,15 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python screener.py
+
+      - name: Commit dashboard.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dashboard.json
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica alla dashboard, niente da committare."
+          else
+            git commit -m "Aggiornamento automatico dashboard [skip ci]"
+            git push
+          fi

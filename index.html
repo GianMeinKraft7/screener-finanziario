@@ -256,13 +256,13 @@ document.getElementById('m-close').onclick = () => document.getElementById('moda
 document.getElementById('modal-bg').onclick = (e) => { if (e.target.id === 'modal-bg') document.getElementById('modal-bg').classList.remove('open'); };
 
 function render() {
-  const q = document.getElementById('q').value.trim().toUpperCase();
+  const q = document.getElementById('q').value.trim().toLowerCase();
   const tb = document.getElementById('tbody');
   tb.innerHTML = '';
 
   const rows = DATA
     .filter(r => filter === 'all' ? true : r.signal === filter)
-    .filter(r => !q || r.ticker.toUpperCase().includes(q))
+    .filter(r => !q || r.ticker.toLowerCase().includes(q) || (r.name || '').toLowerCase().includes(q))
     .sort((a, b) => {
       let va = a[sortKey], vb = b[sortKey];
       if (sortKey === 'signal') { va = order[va]; vb = order[vb]; }
@@ -318,6 +318,7 @@ function updateStats() {
 function setFilter(f) {
   filter = f;
   document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+  document.querySelector('.toolbar button').classList.add('active');
   document.getElementById('f-' + f).classList.add('active');
   render();
 }
@@ -328,7 +329,7 @@ document.getElementById('f-sell').onclick = () => setFilter('sell');
 document.getElementById('f-watch').onclick = () => setFilter('watch');
 
 function filterChanged() {
-  document.getElementById('q').value = document.getElementById('q-name').value;
+  document.getElementById('q-name').value = document.getElementById('q').value;
   render();
 }
 

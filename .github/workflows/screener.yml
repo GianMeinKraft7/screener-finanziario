@@ -2,9 +2,8 @@ name: Financial Screener USA
 
 on:
   schedule:
-    # Esegue ogni ora durante l'apertura del mercato USA (Wall Street):
-    # Lunedì-Venerdì dalle 13:00 alle 21:00 UTC (14:00 - 22:00 ora italiana)
-    - cron: '0 13-21 * * 1-5'
+    # Esegue ogni ora dalle 14:00 alle 02:00 ora italiana (13:00 - 01:00 UTC)
+    - cron: '0 13-23,0-1 * * 1-5'
   workflow_dispatch:
 
 permissions:

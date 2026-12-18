@@ -102,10 +102,11 @@
 
 <div class="toolbar">
   <button id="f-all" class="active">Tutti</button>
-  <button id="f-buy">BUY</button>
-  <button id="f-sell">SELL</button>
-  <button id="f-watch">Da monitorare</button>
-  <input id="q" type="search" placeholder="Cerca ticker…">
+  <button id="f-buy">🟢 BUY</button>
+  <button id="f-sell">🔴 SELL</button>
+  <button id="f-watch">🟡 Monitor</button>
+  <input id="q" type="search" placeholder="Cerca ticker o nome azienda…" oninput="filterChanged()">
+  <input id="q-name" type="search" placeholder="📝 nome azienda" style="width:180px;max-width:120px">
 </div>
 
 <div class="tablewrap">
@@ -325,7 +326,13 @@ document.getElementById('f-all').onclick = () => setFilter('all');
 document.getElementById('f-buy').onclick = () => setFilter('buy');
 document.getElementById('f-sell').onclick = () => setFilter('sell');
 document.getElementById('f-watch').onclick = () => setFilter('watch');
-document.getElementById('q').oninput = render;
+
+function filterChanged() {
+  document.getElementById('q').value = document.getElementById('q-name').value;
+  render();
+}
+
+document.getElementById('q').oninput = filterChanged;
 
 document.querySelectorAll('th[data-key]').forEach(th => {
   th.onclick = () => {

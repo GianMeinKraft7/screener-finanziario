@@ -1,12 +1,8 @@
 {
   "portafoglio": [],
   "watchlist": [
-    "LMT", "RTX", "NOC", "GD", "BA", "GE", "LHX", "HII", "HWM", "KTOS", "HEI", "TDG", "CW", "AVAV", "AXON", "PL", "TGI", "BWXT", "DRS", "LDOS", "CACI", "HON", "TDY", "MMM", "SPR",
-    "RKLB", "LUNR", "ASTS", "RDW", "IRDM", "VSAT", "JOBY", "ACHR", "ERJ",
-    "NVDA", "TSM", "AVGO", "ASML", "AMD", "INTC", "QCOM", "MU", "AMAT", "LRCX", "KLAC", "ADI", "NXPI", "MRVL", "ARM", "TER", "ENTG", "ON", "MCHP", "SWKS", "QRVO", "MPWR", "STM", "TXN", "LSCC", "RMBS", "SNPS", "CDNS", "GFS", "UMC", "SMCI", "ANET", "DELL", "HPE", "VRT", "CRWV", "ALAB", "NBIS", "COHR", "LITE", "ACLS", "AMKR", "CRDO", "SLAB", "IONQ", "RGTI", "QBTS", "WDC", "STX",
-    "AAPL", "MSFT", "GOOGL", "AMZN", "META", "NFLX", "DIS", "SPOT", "UBER", "ABNB", "RBLX", "HOOD", "RDDT", "FIG", "PDD", "SONY", "SAP", "SIEGY", "ORCL", "CRM", "ADBE", "NOW", "PLTR", "WDAY", "INTU", "ADSK", "TEAM", "ZS", "OKTA", "NET", "DDOG", "MDB", "SNOW", "APP", "PANW", "FTNT", "DOCU", "PATH", "IBM", "CSCO", "ACN", "CTSH", "GDDY", "SHOP", "AI", "SOUN", "BBAI", "TWLO", "VEEV", "HUBS", "ZBRA", "FFIV", "AKAM", "EPAM",
-    "FSLR", "ENPH", "SEDG", "RUN", "ARRY", "SHLS", "NEE", "D", "SO", "AEP", "EXC", "XEL", "SRE", "DUK", "PEG", "ED", "EIX", "PCG", "WEC", "ES", "CEG", "VST", "TLN", "SMR", "OKLO", "LEU", "CCJ", "GEV", "ETN", "NVT", "HUBB", "XOM", "CVX", "COP", "EOG", "OXY", "SLB", "HAL", "BKR", "PSX", "VLO", "MPC", "LNG", "KMI", "WMB", "OKE", "TRGP", "DVN",
-    "LLY", "NVO", "PFE", "JNJ", "ABBV", "MRK", "AMGN", "GILD", "VRTX", "REGN", "MRNA", "BMY", "ISRG", "HIMS", "TEM", "ALNY", "BNTX", "BIIB", "INCY", "EXEL", "NBIX", "SRPT", "UTHR", "JAZZ", "IONS", "CRSP", "TMO", "DHR", "ABT", "BSX", "SYK", "EW", "ZBH", "BDX", "RMD", "MTD", "A",
-    "TSLA", "F", "GM", "RIVN", "LCID", "NIO", "XPEV", "LI", "BYDDY", "RACE", "HMC", "TM", "STLA", "DOOO", "HOG", "CAT", "DE", "CMI", "PCAR", "OSK", "TEX", "BWA", "APTV", "LEA", "MGA", "PH", "ITW", "EMR", "AME", "ROK", "FTV"
+    "LMT", "LHX", "HII", "TDG", "RKLB", "LUNR", "JOBY", "ACHR",
+    "NVDA", "TSM", "AVGO", "ASML", "AMD", "INTC", "QCOM", "MU", "AMAT", "LRCX", "KLAC", "ADI", "NXPI", "MRVL", "ARM", "TER", "ENTG", "SMCI", "ANET", "VRT", "CRWV", "ALAB", "NBIS", "IONS",
+    "AAPL", "MSFT", "GOOGL", "AMZN", "META", "NFLX", "DIS", "SPOT", "UBER", "ABNB", "ROKU", "PANW", "DOCU", "SHOP", "NOW", "PLTR", "WDAY", "ADBE", "CRM", "ORCL", "TEAM", "ZS", "OKTA", "DDOG", "MDB", "SNOW"
   ]
 }

@@ -486,7 +486,75 @@ def _safe(v, nd=2):
         return None
 
 
-def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, pending_alerts):
+def fetch_company_info(tickers):
+    """
+    Scarica nome azienda e dati fondamentali (renderimento previsto) per ogni ticker.
+    Usa yf.Ticker().info in modo tollerante agli errori: se un ticker fallisce, si continua.
+    """
+    info_map = {}
+    for t in tickers:
+        try:
+            tk = yf.Ticker(t)
+            info = tk.info or {}
+            info_map[t] = {
+                'name': info.get('shortName') or info.get('longName') or t,
+                'sector': info.get('sector') or '',
+                # Rendimento previsto (forward): dividend yield + crescita utili attesa
+                'dividend_yield': info.get('dividendYield'),
+                'trailing_eps': info.get('trailingEps'),
+                'forward_pe': info.get('forwardPE'),
+                'target_mean_price': info.get('targetMeanPrice'),
+            }
+        except Exception as e:
+            logging.warning(f"Info non disponibili per '{t}': {e}")
+            info_map[t] = {'name': t, 'sector': '', 'dividend_yield': None,
+                           'trailing_eps': None, 'forward_pe': None, 'target_mean_price': None}
+    return info_map
+
+
+def estimate_expected_return(price, info, l1_signal, atr):
+    """
+    Stima il rendimento previsto % combinando:
+    - target degli analisti (targetMeanPrice), se disponibile
+    - proiezione tecnica: distanza dalla resistenza a 30gg, pesata sulla confidenza del trend (ADX)
+    Ritorna (expected_return_pct, reliability_pct).
+    """
+    expected = None
+    # 1) Target analisti
+    tgt = info.get('target_mean_price')
+    if tgt and price and price > 0:
+        expected = (float(tgt) / price - 1) * 100
+
+    # 2) Proiezione tecnica: resistenza 30gg con peso ADX (se il target manca o è meno realistico)
+    if l1_signal and l1_signal.get('resistance_30') and price:
+        tech = (l1_signal['resistance_30'] / price - 1) * 100
+        adx = l1_signal.get('adx', 0) or 0
+        tech_weighted = tech * min(adx / 50, 1.0)  # max peso quando ADX >= 50
+        expected = tech_weighted if expected is None else (0.6 * expected + 0.4 * tech_weighted)
+
+    if expected is None:
+        expected = 0.0
+
+    # Affidabilità: ADX (forza trend) + conferma L2 + moderazione della stima
+    reliability = 50.0
+    if l1_signal:
+        adx = l1_signal.get('adx', 0) or 0
+        reliability += min(adx, 40) * 0.5          # fino a +20 da ADX
+        rsi = l1_signal.get('rsi', 50) or 50
+        if l1_signal.get('signal') == 'BUY':
+            reliability += 10 if rsi < 40 else 4   # timing ipervenduto più affidabile
+        else:
+            reliability += 10 if rsi > 65 else 4
+    # Penalizza stime estreme (poco credibili)
+    if abs(expected) > 60:
+        reliability -= 15
+    elif abs(expected) > 35:
+        reliability -= 7
+    reliability = max(5, min(95, reliability))
+    return round(expected, 2), round(reliability, 1)
+
+
+def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, pending_alerts, info_map=None):
     """
     Costruisce il JSON della dashboard con TUTTI i titoli analizzati e TUTTI gli indicatori.
     Segnale: BUY/SELL se confermato dall'IA, 'watch' se supera solo il filtro matematico L1,
@@ -494,6 +562,7 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
     """
     confirmed_map = {a['ticker']: a for a in confirmed_alerts}
     pending_map = {p['ticker']: p for p in pending_alerts}
+    info_map = info_map or {}
 
     rows = []
     for ticker, df in ticker_data.items():
@@ -524,13 +593,23 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
 
         pivots = compute_pivots(prev)
 
+        # Nome azienda, rendimento previsto e affidabilità
+        info = info_map.get(ticker, {})
+        atr_val = 0.0 if pd.isna(last['ATR']) else float(last['ATR'])
+        expected_ret, reliability = estimate_expected_return(price, info, l1, atr_val)
+
         rows.append({
             'ticker': ticker,
+            'name': info.get('name', ticker),
+            'sector': info.get('sector', ''),
             'list': 'portafoglio' if ticker in portafoglio else 'watchlist',
             'price': round(price, 2),
             'change_pct': round(change_pct, 2),
             'signal': signal,
             'reason': reason,
+            'expected_return': expected_ret,
+            'reliability': reliability,
+            'dividend_yield': _safe(info.get('dividend_yield'), 2),
             # Medie mobili
             'sma20': _safe(last['SMA20']), 'sma50': _safe(last['SMA50']), 'sma200': _safe(last['SMA200']),
             'ema20': _safe(last['EMA20']), 'ema50': _safe(last['EMA50']), 'ema200': _safe(last['EMA200']),
@@ -552,7 +631,7 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
             'hh14': _safe(last['HH14']), 'll14': _safe(last['LL14']),
             'support30': _safe(df_ind['Low'].iloc[-30:].min()),
             'resistance30': _safe(df_ind['High'].iloc[-30:].max()),
-            'stop_loss': _safe(price - 2 * float(last['ATR'])) if not pd.isna(last['ATR']) else None,
+            'stop_loss': _safe(price - 2 * atr_val) if atr_val else None,
             # Pivot (classici e Fibonacci)
             'pivots_classic': {k: _safe(v) for k, v in pivots['classic'].items()},
             'pivots_fib': {k: _safe(v) for k, v in pivots['fib'].items()},
@@ -590,6 +669,12 @@ def main():
     ticker_data = fetch_data(all_tickers)
     alerts = []
     pending_alerts = []
+
+    # Nome azienda + fondamentali per la dashboard (solo titoli con dati validi)
+    info_map = {}
+    if ticker_data:
+        logging.info(f"Scaricamento info aziende per {len(ticker_data)} titoli...")
+        info_map = fetch_company_info(list(ticker_data.keys()))
 
     for ticker, df in ticker_data.items():
         try:
@@ -631,7 +716,7 @@ def main():
 
     # Salva il JSON della dashboard (tutti i titoli, non solo gli alert)
     try:
-        dashboard = build_dashboard_json(ticker_data, portafoglio, watchlist, alerts, pending_alerts)
+        dashboard = build_dashboard_json(ticker_data, portafoglio, watchlist, alerts, pending_alerts, info_map)
         out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.json")
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(dashboard, f, ensure_ascii=False)

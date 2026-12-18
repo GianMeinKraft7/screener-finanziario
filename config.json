@@ -1,11 +1,31 @@
 {
   "portafoglio": [],
   "watchlist": [
-    "LMT", "RTX", "NOC", "GD", "BA", "GE", "LHX", "HII", "HWM", "KTOS", "RKLB", "LUNR", "JOBY", "ACHR", "ASTS", "OSK",
-    "NVDA", "TSM", "AVGO", "ASML", "AMD", "INTC", "QCOM", "MU", "AMAT", "LRCX", "KLAC", "ADI", "NXPI", "MRVL", "ARM", "SMCI", "ANET", "DELL", "VRT", "CRWV", "ALAB",
-    "MSFT", "GOOGL", "AMZN", "META", "ORCL", "CRM", "ADBE", "NOW", "PLTR", "WDAY", "INTU", "ADSK", "TEAM", "ZS", "OKTA", "NET", "DDOG", "MDB", "SNOW", "APP", "PANW", "FTNT",
-    "FSLR", "ENPH", "SEDG", "RUN", "CEG", "VST", "TLN", "SMR", "OKLO", "LEU", "CCJ", "BWXT", "GEV", "XOM", "CVX",
-    "LLY", "NVO", "PFE", "JNJ", "ABBV", "MRK", "AMGN", "GILD", "VRTX", "REGN", "MRNA", "BMY", "ISRG", "HIMS", "TEM",
-    "TSLA", "F", "GM", "RIVN", "RACE", "HMC", "TM", "STLA", "CAT", "DE", "CMI"
+    "LMT", "RTX", "NOC", "GD", "BA", "GE", "LHX", "HII", "HWM", "KTOS",
+    "HEI", "TDG", "CW", "AVAV", "AXON", "PL", "TGI", "BWXT", "DCO", "VSEC",
+    "RKLB", "LUNR", "ASTS", "RDW", "SPIR", "GSAT", "VSAT", "IRDM", "SATS", "JOBY",
+    "ACHR", "SPR", "ERJ", "GENC", "HON", "TDY", "MMM", "DRS", "LDOS", "CACI",
+    "NVDA", "TSM", "AVGO", "ASML", "AMD", "INTC", "QCOM", "MU", "AMAT", "LRCX",
+    "KLAC", "ADI", "NXPI", "MRVL", "ARM", "TER", "ENTG", "ON", "MCHP", "SWKS",
+    "QRVO", "MPWR", "STM", "TXN", "LSCC", "RMBS", "SNPS", "CDNS", "GFS", "UMC",
+    "SMCI", "ANET", "DELL", "HPE", "VRT", "CRWV", "ALAB", "NBIS", "COHR", "LITE",
+    "ACLS", "AMKR", "WOLF", "CRDO", "SLAB", "IONQ", "RGTI", "QBTS", "WDC", "STX",
+    "MSFT", "GOOGL", "AMZN", "META", "ORCL", "CRM", "ADBE", "NOW", "PLTR", "WDAY",
+    "INTU", "ADSK", "TEAM", "ZS", "OKTA", "NET", "DDOG", "MDB", "SNOW", "APP",
+    "PANW", "FTNT", "DOCU", "PATH", "IBM", "CSCO", "ACN", "CTSH", "GDDY", "SHOP",
+    "AI", "SOUN", "BBAI", "TWLO", "VEEV", "HUBS", "ZBRA", "FFIV", "AKAM", "EPAM",
+    "FSLR", "ENPH", "SEDG", "RUN", "ARRY", "SHLS", "NEE", "D", "SO", "AEP",
+    "EXC", "XEL", "SRE", "DUK", "PEG", "ED", "EIX", "PCG", "WEC", "ES",
+    "CEG", "VST", "TLN", "SMR", "OKLO", "LEU", "CCJ", "UEC", "UUUU", "GEV",
+    "ETN", "NVT", "HUBB", "XOM", "CVX", "COP", "EOG", "OXY", "SLB", "HAL",
+    "BKR", "PSX", "VLO", "MPC", "LNG", "KMI", "WMB", "OKE", "TRGP", "DVN",
+    "LLY", "NVO", "PFE", "JNJ", "ABBV", "MRK", "AMGN", "GILD", "VRTX", "REGN",
+    "MRNA", "BMY", "ISRG", "HIMS", "TEM", "ALNY", "BNTX", "BIIB", "INCY", "EXEL",
+    "NBIX", "SRPT", "UTHR", "JAZZ", "IONS", "CRSP", "NTLA", "BEAM", "RXRX", "TMO",
+    "DHR", "ABT", "BSX", "SYK", "EW", "ZBH", "BDX", "RMD", "MTD", "A",
+    "TSLA", "F", "GM", "RIVN", "LCID", "NIO", "XPEV", "LI", "BYDDY", "RACE",
+    "HMC", "TM", "STLA", "DOOO", "CAT", "DE", "CMI", "PCAR", "OSK", "TEX",
+    "MTW", "ASTE", "LNN", "MPAA", "DAN", "BWA", "APTV", "LEA", "MGA", "ALV",
+    "GNTX", "PH", "ITW", "EMR", "AME", "ROK", "FTV", "NDSN", "IEX", "XYL"
   ]
 }

@@ -43,10 +43,10 @@
   input { cursor: text; flex: 1; min-width: 160px; }
   button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
-  table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 900px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 1150px; }
   th, td { padding: 8px 9px; text-align: right; white-space: nowrap; }
   th { background: var(--panel2); color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; }
-  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:last-child, td:last-child { text-align: left; }
   tbody tr { border-top: 1px solid var(--border); }
   tbody tr:hover { background: var(--panel2); cursor: pointer; }
   tbody tr.row-buy { background: var(--green-dim); }
@@ -113,9 +113,12 @@
     <thead>
       <tr>
         <th data-key="ticker">Ticker</th>
+        <th data-key="name">Azienda</th>
         <th data-key="signal">Segnale</th>
         <th data-key="price">Prezzo</th>
         <th data-key="change_pct">Var %</th>
+        <th data-key="expected_return">Rend. Previsto</th>
+        <th data-key="reliability">Affidabilità</th>
         <th data-key="rsi">RSI(14)</th>
         <th data-key="stoch_k">Stoch K(14,3,3)</th>
         <th data-key="stochrsi">StochRSI</th>
@@ -279,9 +282,12 @@ function render() {
 
     tr.innerHTML = `
       <td><b>${r.ticker}</b></td>
+      <td class="reason">${r.name || r.ticker}</td>
       <td>${sigHtml}</td>
       <td>${fmt(r.price)}</td>
       <td class="${chgClass}">${chg > 0 ? '+' : ''}${fmt(chg, 2)}%</td>
+      <td class="${(r.expected_return || 0) > 0 ? 'up' : (r.expected_return || 0) < 0 ? 'down' : ''}">${(r.expected_return || 0) > 0 ? '+' : ''}${fmt(r.expected_return, 1)}%</td>
+      <td>${fmt(r.reliability, 0)}%</td>
       <td>${fmt(r.rsi, 1)}</td>
       <td>${fmt(r.stoch_k, 1)}</td>
       <td>${fmt(r.stochrsi, 1)}</td>

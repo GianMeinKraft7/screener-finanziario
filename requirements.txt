@@ -1,0 +1,23 @@
+# Core dependencies
+pandas
+numpy
+requests
+python-dotenv
+
+# Data providers & APIs
+yfinance
+twelve-data-api-python-client
+finnhub-python
+groq
+
+# Security & HTTP
+certifi
+charset-normalizer
+idna
+urllib3
+
+# Database
+sqlite3 (standard library, no pip install needed)
+
+# Optional UI
+flask

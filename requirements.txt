@@ -4,17 +4,6 @@ numpy
 requests
 python-dotenv
 
-# Data providers & APIs
+# Data provider fallback (Twelve Data, Finnhub e SEC EDGAR usano requests REST)
 yfinance
-twelve-data-api-python-client
-finnhub-python
 groq
-
-# Security & HTTP
-certifi
-charset-normalizer
-idna
-urllib3
-
-# Optional UI
-flask

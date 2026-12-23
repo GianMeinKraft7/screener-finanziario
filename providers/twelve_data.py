@@ -39,7 +39,7 @@ class TwelveDataPriceProvider(PriceProvider):
         return data
 
     def fetch_daily_candles(self, tickers: list[str]) -> dict[str, pd.DataFrame]:
-        if not api_key := self.api_key:
+        if not self.api_key:
             logging.warning("Twelve Data API Key non configurata.")
             return {}
 

@@ -97,14 +97,55 @@ class DataRouter:
             except Exception as e:
                 logging.error(f"Errore provider principale Price: {e}. Usa fallback yfinance.")
 
-                for ticker in missing_tickers:
-                    if ticker not in cached_candles:
-                        df = self.fallback_provider.fetch_daily_candles([ticker]).get(ticker)
-                        if df is not None:
+            # Fallback yfinance in un UNICO batch per tutti i ticker ancora mancanti
+            # (anche quando il provider principale ritorna {} senza sollevare eccezioni)
+            still_missing = [t for t in missing_tickers if t not in cached_candles]
+            if still_missing:
+                logging.info(f"Fallback yfinance batch per {len(still_missing)} ticker rimanenti...")
+                try:
+                    yf_candles = self.fallback_provider.fetch_daily_candles(still_missing)
+                    for ticker, df in yf_candles.items():
+                        if df is not None and len(df) >= 30:
                             cached_candles[ticker] = df
                             self.cache_candles(ticker, df)
+                except Exception as e:
+                    logging.error(f"Errore fallback yfinance batch: {e}")
 
         return cached_candles
+
+    def fetch_quotes_batch(self, tickers: list[str]) -> Dict[str, Any]:
+        """Scarica i prezzi correnti in bulk per risparmiare tempo se Finnhub manca."""
+        quotes = {}
+        remaining = []
+
+        if self.quote_provider:
+            for t in tickers:
+                q = self.quote_provider.fetch_quote(t)
+                if q: quotes[t] = q
+                else: remaining.append(t)
+        else:
+            remaining = tickers
+
+        if remaining:
+            # Fallback yfinance in batch (molto più veloce)
+            try:
+                import yfinance as yf
+                data = yf.download(remaining, period="1d", interval="1m", group_by="ticker", progress=False, threads=True)
+                for t in remaining:
+                    try:
+                        df = data[t] if len(remaining) > 1 else data
+                        if not df.empty:
+                            last_price = float(df['Close'].iloc[-1])
+                            prev_close = float(df['Open'].iloc[0]) # Approssimazione rapida
+                            quotes[t] = {
+                                "ticker": t, "price": last_price,
+                                "change": last_price - prev_close,
+                                "change_pct": ((last_price/prev_close)-1)*100 if prev_close else 0,
+                                "source": "yfinance_batch"
+                            }
+                    except: pass
+            except: pass
+        return quotes
 
     def fetch_quote_with_fallback(self, ticker: str) -> Optional[Dict[str, Any]]:
         if self.quote_provider:

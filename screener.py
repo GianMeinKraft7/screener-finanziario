@@ -10,7 +10,7 @@ from providers.router import DataRouter
 from indicators.calculator import calculate_indicators
 
 # Configurazione Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)")
 
 
 def compute_pivots(prev_row):
@@ -49,7 +49,8 @@ def check_level1(df, signal_type):
     """
     Filtro Matematico (Livello 1):
     - SELL (portafoglio): RSI > 70 OR Prezzo >= BB Sup OR MACD Bearish Crossover OR Divergenza Ribassista RSI
-    - BUY (watchlist): Trend rialzista (Prezzo > EMA50 > EMA200 AND ADX > 20) AND Timing (RSI < 30 OR Prezzo <= BB Inf OR MACD Bullish Crossover)
+    - BUY (watchlist): Trend rialzista (Prezzo > EMA50 > EMA200 AND ADX > 20) AND Timing (RSI < 35 OR Prezzo <= BB Inf OR MACD Bullish Crossover)
+    - NOVITÀ: Esclusione acquisti vicino ai massimi storici (top 8% di periodo) e RSI sopra 55 (ipercomprato).
     """
     if df is None or len(df) < 30:
         return None, []
@@ -118,12 +119,26 @@ def check_level1(df, signal_type):
             }, reasons
 
     elif signal_type == 'BUY':
+        # --- NUOVI CONTROLLI ANTI-MASSIMO E ANTI-IOPERCOMprato ---
+        # 1. Escludi se il prezzo è prossimo ai massimi di 250 giorni (top 8% del periodo)
+        high_250d = float(df['High'].max())
+        is_near_high = curr_price >= (0.92 * high_250d)  # Se prezzo >= 92% del massimo di 250 giorni, scarta
+
+        # 2. Escludi se l'RSI è in ipercomprato (>= 55)
+        is_overbought_rsi = curr_rsi >= 55.0
+
+        if is_near_high or is_overbought_rsi:
+            logging.info(f"Ticker scartato L1: prezzo vicino ad alti storici ({curr_price:.2f} vs max {high_250d:.2f}) o RSI overbought ({curr_rsi:.1f}).")
+            return None, []
+
+        # Fine controlli anti-massimo/ipercomprato
+
         uptrend = (curr_price > curr_ema50 > curr_ema200) and (curr_adx > 20)
-        timing_rsi = curr_rsi < 30
+        timing_rsi = curr_rsi < 35   # RSO moderato/ipervenduto (prima 30, ora 35 per maggiore flessibilità ma comunque sicuro)
         timing_bb = curr_price <= curr_bb_lower
 
         if timing_rsi:
-            reasons.append(f"RSI Ipervenduto ({curr_rsi:.1f} < 30)")
+            reasons.append(f"RSI Ipervenduto ({curr_rsi:.1f} < 35)")
         if timing_bb:
             reasons.append(f"Prezzo sotto Banda Inf. Bollinger ({curr_price:.2f} <= {curr_bb_lower:.2f})")
         if macd_bullish:
@@ -432,8 +447,8 @@ def main():
                 # Filtro Livello 2 (IA Groq)
                 l2_result = check_level2_groq(ticker, l1_result, Settings.GROQ_API_KEY)
 
-                # Scarta segnali con confirmed == False o confidence < 65
-                if l2_result['confirmed'] and l2_result['confidence'] >= 65:
+                # Scarta segnali con confirmed == False o confidence < 75 (alzato da 65 a 75 per maggiore affidabilità)
+                if l2_result['confirmed'] and l2_result['confidence'] >= 75:
                     logging.info(f"Ticker '{ticker}' CONFERMATO da IA (confidence: {l2_result['confidence']}%).")
                     alerts.append({
                         'ticker': ticker,

@@ -308,6 +308,10 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
     confirmed_map = {a['ticker']: a for a in confirmed_alerts}
     pending_map = {p['ticker']: p for p in pending_alerts}
 
+    # Pre-scarica tutte le quote in batch per velocità
+    all_tickers = list(ticker_data.keys())
+    quotes_map = router.fetch_quotes_batch(all_tickers)
+
     rows = []
     for ticker, df in ticker_data.items():
         df_ind = calculate_indicators(df)
@@ -318,8 +322,8 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
         prev = df_ind.iloc[-2]
         prev_close = float(df_ind['Close'].iloc[-2]) if len(df_ind) > 1 else float(last['Close'])
 
-        # Unione con prezzo orario corrente se disponibile dal router
-        quote = router.fetch_quote_with_fallback(ticker)
+        # Usa la quota dal batch
+        quote = quotes_map.get(ticker)
         price = quote['price'] if quote and quote.get('price') else float(last['Close'])
         change_pct = quote['change_pct'] if quote else ((price - prev_close) / prev_close * 100 if prev_close else 0.0)
 
@@ -339,6 +343,8 @@ def build_dashboard_json(ticker_data, portafoglio, watchlist, confirmed_alerts, 
             reason = ', '.join(pending_map[ticker]['reasons'])
 
         pivots = compute_pivots(prev)
+
+        # Fondamentali: restano per-ticker (SEC è veloce, yf è lento solo se SEC fallisce)
         info = router.fetch_fundamentals_with_fallback(ticker) or {}
         atr_val = 0.0 if pd.isna(last['ATR']) else float(last['ATR'])
         expected_ret, reliability = estimate_expected_return(price, info, l1, atr_val)
@@ -421,8 +427,14 @@ def main():
                 l1_result, _ = check_level1(df_ind, signal_type='BUY')
 
             if l1_result:
+                logging.info(f"Ticker '{ticker}' ha superato il Filtro L1 ({l1_result['signal']}). Motivazioni: {l1_result['reasons']}")
+
+                # Filtro Livello 2 (IA Groq)
                 l2_result = check_level2_groq(ticker, l1_result, Settings.GROQ_API_KEY)
+
+                # Scarta segnali con confirmed == False o confidence < 65
                 if l2_result['confirmed'] and l2_result['confidence'] >= 65:
+                    logging.info(f"Ticker '{ticker}' CONFERMATO da IA (confidence: {l2_result['confidence']}%).")
                     alerts.append({
                         'ticker': ticker,
                         'signal': l1_result['signal'],
@@ -430,12 +442,14 @@ def main():
                         'l2': l2_result
                     })
                 else:
+                    logging.info(f"Ticker '{ticker}' SCARTATO da IA (confirmed={l2_result['confirmed']}, confidence={l2_result['confidence']}%).")
                     pending_alerts.append({'ticker': ticker, 'reasons': l1_result['reasons']})
         except Exception as e:
             logging.warning(f"Errore analisi ticker '{ticker}': {e}")
 
     send_telegram_notification(alerts, Settings.TELEGRAM_BOT_TOKEN, Settings.TELEGRAM_CHAT_ID)
 
+    # Salva il JSON della dashboard (tutti i titoli, non solo gli alert)
     try:
         dashboard = build_dashboard_json(ticker_data, portafoglio, watchlist, alerts, pending_alerts, router)
         out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.json")

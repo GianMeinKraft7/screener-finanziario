@@ -10,7 +10,7 @@ from providers.router import DataRouter
 from indicators.calculator import calculate_indicators
 
 # Configurazione Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 
 def compute_pivots(prev_row):

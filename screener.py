@@ -119,26 +119,12 @@ def check_level1(df, signal_type):
             }, reasons
 
     elif signal_type == 'BUY':
-        # --- NUOVI CONTROLLI ANTI-MASSIMO E ANTI-IOPERCOMprato ---
-        # 1. Escludi se il prezzo è prossimo ai massimi di 250 giorni (top 8% del periodo)
-        high_250d = float(df['High'].max())
-        is_near_high = curr_price >= (0.92 * high_250d)  # Se prezzo >= 92% del massimo di 250 giorni, scarta
-
-        # 2. Escludi se l'RSI è in ipercomprato (>= 55)
-        is_overbought_rsi = curr_rsi >= 55.0
-
-        if is_near_high or is_overbought_rsi:
-            logging.info(f"Ticker scartato L1: prezzo vicino ad alti storici ({curr_price:.2f} vs max {high_250d:.2f}) o RSI overbought ({curr_rsi:.1f}).")
-            return None, []
-
-        # Fine controlli anti-massimo/ipercomprato
-
         uptrend = (curr_price > curr_ema50 > curr_ema200) and (curr_adx > 20)
-        timing_rsi = curr_rsi < 35   # RSO moderato/ipervenduto (prima 30, ora 35 per maggiore flessibilità ma comunque sicuro)
+        timing_rsi = curr_rsi < 45
         timing_bb = curr_price <= curr_bb_lower
 
         if timing_rsi:
-            reasons.append(f"RSI Ipervenduto ({curr_rsi:.1f} < 35)")
+            reasons.append(f"RSI Ipervenduto ({curr_rsi:.1f} < 45)")
         if timing_bb:
             reasons.append(f"Prezzo sotto Banda Inf. Bollinger ({curr_price:.2f} <= {curr_bb_lower:.2f})")
         if macd_bullish:
@@ -467,12 +453,20 @@ def main():
     # Salva il JSON della dashboard (tutti i titoli, non solo gli alert)
     try:
         dashboard = build_dashboard_json(ticker_data, portafoglio, watchlist, alerts, pending_alerts, router)
+
+        # Salva JSON
         out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.json")
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(dashboard, f, ensure_ascii=False)
+
+        # Salva JS per caricamento locale
+        js_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.js")
+        with open(js_path, "w", encoding="utf-8") as f:
+            f.write("const DASHBOARD_DATA = " + json.dumps(dashboard, ensure_ascii=False) + ";")
+
         logging.info(f"Dashboard aggiornata: {out_path} ({len(dashboard['rows'])} titoli).")
     except Exception as e:
-        logging.error(f"Errore creazione dashboard.json: {e}")
+        logging.error(f"Errore creazione dashboard: {e}")
 
 
 if __name__ == "__main__":
